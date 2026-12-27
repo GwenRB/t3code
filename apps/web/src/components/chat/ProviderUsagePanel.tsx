@@ -4,7 +4,7 @@ import {
   collectLimitPools,
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
-import { formatResetsIn } from "@t3tools/shared/usageLimitsCopy";
+import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { useGT, useMessages } from "gt-react";
 import { Fragment } from "react";
 
@@ -55,8 +55,9 @@ export function ProviderUsagePanel() {
               windows.find((window) => window.kind === "session");
             const resets = [session, weekly].flatMap((window) => {
               const reset = window && nextPoolReset(window, now);
-              const text = reset && formatResetsIn(reset.member.window, now, m, "refill");
-              return text ? [`${window.label} ${text}`] : [];
+              return reset
+                ? [{ label: window.label, time: formatDuration(reset.at - now, m) }]
+                : [];
             });
             return (
               <div key={driver} className="col-span-3 grid grid-cols-subgrid items-center gap-y-1">
@@ -68,9 +69,18 @@ export function ProviderUsagePanel() {
                   />
                   <span className="truncate">{label}</span>
                   {resets.length > 0 ? (
-                    <span className="ms-auto shrink-0 text-2xs font-normal text-muted-foreground">
-                      {resets.join(" · ")}
-                    </span>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <span className="ms-auto shrink-0 text-2xs font-normal text-muted-foreground tabular-nums">
+                            {resets.map((reset) => reset.time).join(" · ")}
+                          </span>
+                        }
+                      />
+                      <TooltipPopup>
+                        {resets.map((reset) => `${reset.label} ↻ ${reset.time}`).join(" · ")}
+                      </TooltipPopup>
+                    </Tooltip>
                   ) : null}
                 </h4>
                 {windows.map((window) => {
