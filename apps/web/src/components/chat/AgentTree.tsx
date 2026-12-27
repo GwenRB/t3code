@@ -7,14 +7,10 @@ import { resolveSubagentMetadata } from "@t3tools/client-runtime/state/subagent-
 import { selectLatestSubagentsByChildThread } from "@t3tools/client-runtime/state/thread-relationships";
 import { reconcileProjectedSubagentWithShell } from "@t3tools/client-runtime/state/thread-subagents";
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
-import type {
-  EnvironmentId,
-  OrchestrationV2Subagent,
-  ProviderDriverKind,
-  ProviderInstanceId,
-  ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2Subagent } from "@t3tools/contracts/orchestrationV2";
+import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useNavigate } from "@tanstack/react-router";
 import { msg, useGT, useMessages } from "gt-react";
 import { ChevronRightIcon } from "lucide-react";

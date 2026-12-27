@@ -2,17 +2,19 @@ import { graphemePrefix } from "@t3tools/shared/graphemes";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import { isAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
 import {
-  type OrchestrationV2AgentRole,
   CommandId,
-  type ChatAttachment,
   type MessageId,
-  type OrchestrationV2AppThread,
-  type OrchestrationV2ConversationMessage,
   type RunId,
-  type ServerSettingsError,
-  TextGenerationError,
   type ThreadId,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts/baseSchemas";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { TextGenerationError } from "@t3tools/contracts/git";
+import type {
+  OrchestrationV2AgentRole,
+  OrchestrationV2AppThread,
+  OrchestrationV2ConversationMessage,
+} from "@t3tools/contracts/orchestrationV2";
+import type { ServerSettingsError } from "@t3tools/contracts/settings";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -244,6 +246,12 @@ const make = Effect.gen(function* () {
         projectId: projection.thread.projectId,
         withAgentRole: projection.thread.lineage.relationshipToParent === "subagent",
       });
+      if (result.declined) {
+        return {
+          status: "failed" as const,
+          message: "The model declined to write a title for this thread.",
+        };
+      }
       const generatedTitle = result.title.trim();
       return generatedTitle === "New thread" ||
         (input.kind.type === "regenerate" && generatedTitle === projection.thread.title.trim())

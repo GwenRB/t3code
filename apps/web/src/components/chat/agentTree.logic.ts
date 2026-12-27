@@ -1,5 +1,6 @@
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
-import type { OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts";
+import type { ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 
 export type AgentRole =

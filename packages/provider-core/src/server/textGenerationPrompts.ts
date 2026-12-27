@@ -1,11 +1,9 @@
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
 import { limitTitleMessage, VOICE_MESSAGE } from "./threadTitleContext.ts";
-import {
-  type BranchNamingOptions,
-  type ChatAttachment,
-  OrchestrationV2AgentRole,
-} from "@t3tools/contracts";
+import type { ChatAttachment } from "@t3tools/contracts/chatAttachment";
+import { OrchestrationV2AgentRole } from "@t3tools/contracts/orchestrationV2";
+import type { BranchNamingOptions } from "@t3tools/contracts/settings";
 
 import { limitSection } from "./textGenerationUtils.ts";
 import type { ReviewGuideStackLayer } from "./textGeneration.ts";
@@ -463,7 +461,8 @@ function regenerateThreadTitlePrompt(
 ): string {
   return `Regenerate the title for an existing T3 Code thread so the user can recognize it weeks later.
 The previous title was ${JSON.stringify(previousTitle)}.
-Return JSON with keys title and needsRefinement. Set needsRefinement to false.
+Return JSON with keys title, needsRefinement, and declined. Set needsRefinement to false.
+Set declined to true only if you will not name the thread's subject, such as when the user asked to keep it out of the title. The thread then keeps its previous title. Never answer with a refusal or a stand-in such as "Private thread" as the title. Otherwise set declined to false.
 
 Determine the title in this order:
 1. Read all USER messages first, from first to last, and find the durable subject they share. When the user explicitly switches to a new goal, the new goal is the subject. When the requests grew past the opening one into a broader body of work, such as many changes across one product, that broader work is the subject; the opening and latest requests are each only part of it. Weigh how many requests touch a topic, not how much text, assistant output, or linked context one request has.
@@ -554,11 +553,26 @@ export function buildThreadTitlePrompt(input: ThreadTitlePromptInput) {
     title: Schema.String,
     needsRefinement: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   };
-  if (!input.withAgentRole) return { prompt, outputSchema: Schema.Struct(titleFields) };
-
+  const declinableFields = {
+    ...titleFields,
+    declined: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  };
+  if (!input.withAgentRole) {
+    return {
+      prompt,
+      outputSchema:
+        input.previousTitle === undefined
+          ? Schema.Struct(titleFields)
+          : Schema.Struct(declinableFields),
+    };
+  }
+  // A plain string: an unexpected word must not cost the title.
+  const role = Schema.String;
   return {
     prompt: `${prompt}\n\nThis message is a task given to a sub-agent. Also return "role": the one of ${OrchestrationV2AgentRole.literals.join(", ")} that best describes what it does.`,
-    // A plain string: an unexpected word must not cost the title.
-    outputSchema: Schema.Struct({ ...titleFields, role: Schema.String }),
+    outputSchema:
+      input.previousTitle === undefined
+        ? Schema.Struct({ ...titleFields, role })
+        : Schema.Struct({ ...declinableFields, role }),
   };
 }
