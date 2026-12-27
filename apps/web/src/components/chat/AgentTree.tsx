@@ -263,7 +263,11 @@ function AgentNode(props: {
         modelSelection={shell?.source.modelSelection}
         driver={record.driver}
         providerInstanceId={record.providerInstanceId}
-        elapsed={agent.startedAt === null ? null : <AgentElapsed agent={agent} compact />}
+        elapsed={
+          agent.startedAt === null ? null : (
+            <AgentElapsed environmentId={context.environmentId} agent={agent} compact />
+          )
+        }
       />
       {members.length > 0 ? (
         <AgentBranches items={members} group={(member) => tuckedGroup(context, member)}>
