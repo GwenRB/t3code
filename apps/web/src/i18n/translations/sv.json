@@ -399,6 +399,8 @@
   "527bcefa90d24de5": [["count", "plural", { "one": ["Försökte använda enhetsstyrning ", ["count"], " gång"], "other": ["Försökte använda enhetsstyrning ", ["count"], " gånger"] }]],
   "44ffe89f0d8b4186": [["count", "plural", { "one": ["Kontrollerade orkestreringsfunktioner ", ["count"], " gång"], "other": ["Kontrollerade orkestreringsfunktioner ", ["count"], " gånger"] }]],
   "6bf6b4a1004d24fa": [["count", "plural", { "one": ["Försökte kontrollera orkestreringsfunktioner ", ["count"], " gång"], "other": ["Försökte kontrollera orkestreringsfunktioner ", ["count"], " gånger"] }]],
+  "beca5d2e4fde8d43": [["count", "plural", { "one": ["Kontrollerade leverantörernas användningskvoter ", ["count"], " gång"], "other": ["Kontrollerade leverantörernas användningskvoter ", ["count"], " gånger"] }]],
+  "d0e6682feb4c01ae": [["count", "plural", { "one": ["Försökte kontrollera leverantörernas användningskvoter ", ["count"], " gång"], "other": ["Försökte kontrollera leverantörernas användningskvoter ", ["count"], " gånger"] }]],
   "53f35f1717b3e5fa": [["count", "plural", { "one": ["Läste ", ["count"], " tråd"], "other": ["Läste ", ["count"], " trådar"] }]],
   "ad6fe1d968fa5d25": [["count", "plural", { "one": ["Försökte läsa ", ["count"], " tråd"], "other": ["Försökte läsa ", ["count"], " trådar"] }]],
   "5266106ddeaa19ff": [["count", "plural", { "one": ["Läste trådar ", ["count"], " gång"], "other": ["Läste trådar ", ["count"], " gånger"] }]],
@@ -1473,6 +1475,20 @@
       { "completed": "Hämtade orkestreringsfunktioner", "declined": "Avböjde att hämta orkestreringsfunktioner", "failed": "Kunde inte hämta orkestreringsfunktioner", "inProgress": "Hämtar orkestreringsfunktioner", "other": "Hämtar orkestreringsfunktioner", "stopped": "Slutade hämta orkestreringsfunktioner" }
     ]
   ],
+  "22d6b26544f8e06c": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Hämtade leverantörernas användningskvoter",
+        "declined": "Avböjde att hämta leverantörernas användningskvoter",
+        "failed": "Det gick inte att hämta leverantörernas användningskvoter",
+        "inProgress": "Hämtar leverantörernas användningskvoter",
+        "other": "Hämtar leverantörernas användningskvoter",
+        "stopped": "Slutade hämta leverantörernas användningskvoter"
+      }
+    ]
+  ],
   "7c5a779c141d3cb2": [
     ["status", "select", { "completed": "Delegerade en underuppgift", "declined": "Avböjde att delegera en underuppgift", "failed": "Kunde inte delegera en underuppgift", "inProgress": "Delegerar en underuppgift", "other": "Delegerar en underuppgift", "stopped": "Slutade delegera en underuppgift" }]
   ],
@@ -2158,6 +2174,7 @@
   "05c2fd21900a554a": "Ta bort länk till ett ärende",
   "659c3e2a86becef7": "Kontrollera länkade ärenden",
   "355f11d151598dc4": "Hämta orkestreringsfunktioner",
+  "7a92e6c6bee37b42": "Hämta leverantörernas användningskvoter",
   "11cedd35683a1ec6": "Delegera en underuppgift",
   "0c5899baa4bdea45": "Hämta status för delegerad uppgift",
   "0d9ec0d04adbe50c": "Avbryt en delegerad uppgift",

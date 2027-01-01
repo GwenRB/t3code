@@ -3445,6 +3445,8 @@
   "527bcefa90d24de5": [["count", "plural", { "one": ["Tentative d’utiliser les commandes de l’appareil ", ["count"], " fois"], "other": ["Tentative d’utiliser les commandes de l’appareil ", ["count"], " fois"] }]],
   "44ffe89f0d8b4186": [["count", "plural", { "one": ["Capacités d’orchestration vérifiées ", ["count"], " fois"], "other": ["Capacités d’orchestration vérifiées ", ["count"], " fois"] }]],
   "6bf6b4a1004d24fa": [["count", "plural", { "one": ["Tentative de vérifier les capacités d’orchestration ", ["count"], " fois"], "other": ["Tentative de vérifier les capacités d’orchestration ", ["count"], " fois"] }]],
+  "beca5d2e4fde8d43": [["count", "plural", { "one": ["Quotas des fournisseurs consultés ", ["count"], " fois"], "other": ["Quotas des fournisseurs consultés ", ["count"], " fois"] }]],
+  "d0e6682feb4c01ae": [["count", "plural", { "one": ["Tentative de consulter les quotas des fournisseurs ", ["count"], " fois"], "other": ["Tentative de consulter les quotas des fournisseurs ", ["count"], " fois"] }]],
   "53f35f1717b3e5fa": [["count", "plural", { "one": [["count"], " fil lu"], "other": [["count"], " fils lus"] }]],
   "ad6fe1d968fa5d25": [["count", "plural", { "one": ["Tentative de lecture de ", ["count"], " fil"], "other": ["Tentative de lecture de ", ["count"], " fils"] }]],
   "5266106ddeaa19ff": [["count", "plural", { "one": ["Fils lus ", ["count"], " fois"], "other": ["Fils lus ", ["count"], " fois"] }]],
@@ -4531,6 +4533,20 @@
       }
     ]
   ],
+  "22d6b26544f8e06c": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Quotas des fournisseurs récupérés",
+        "declined": "Refus de récupérer les quotas des fournisseurs",
+        "failed": "Impossible de récupérer les quotas des fournisseurs",
+        "inProgress": "Récupération des quotas des fournisseurs",
+        "other": "Récupération des quotas des fournisseurs",
+        "stopped": "Arrêt de la récupération des quotas des fournisseurs"
+      }
+    ]
+  ],
   "7c5a779c141d3cb2": [
     ["status", "select", { "completed": "Tâche enfant déléguée", "declined": "Refus de déléguer une tâche enfant", "failed": "Impossible de déléguer une tâche enfant", "inProgress": "Délégation d’une tâche enfant", "other": "Délégation d’une tâche enfant", "stopped": "Arrêt de la délégation d’une tâche enfant" }]
   ],
@@ -5504,6 +5520,7 @@
   "05c2fd21900a554a": "Dissocier un ticket",
   "659c3e2a86becef7": "Vérifier les tickets associés",
   "355f11d151598dc4": "Récupérer les capacités d’orchestration",
+  "7a92e6c6bee37b42": "Récupérer les quotas des fournisseurs",
   "11cedd35683a1ec6": "Déléguer une tâche enfant",
   "0c5899baa4bdea45": "Récupérer le statut d’une tâche déléguée",
   "0d9ec0d04adbe50c": "Annuler une tâche déléguée",

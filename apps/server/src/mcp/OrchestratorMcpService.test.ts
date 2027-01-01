@@ -103,7 +103,9 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as RemoteDelegation from "../peer/RemoteDelegation.ts";
 import type { McpInvocationScope } from "./McpInvocationContext.ts";
 import { idleThreadProjection, liveThreadShell } from "./McpToolAccess.testkit.ts";
+import * as McpToolExposure from "./McpToolExposure.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
+import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
 import { resolveRuntimeMode, taskPrompt } from "./delegatedTaskModes.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
@@ -2343,6 +2345,447 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
         );
       }),
   );
+
+  describe("orchestrator_quotas", () => {
+    it.effect(
+      "returns cached windows, marks stale and retained entries, handles disabled/unsupported/error/auth states without probing, filters, and redacts sensitive fields",
+      () =>
+        Effect.gen(function* () {
+          const now = yield* DateTime.now;
+          const nowIso = DateTime.formatIso(now);
+          const minutesAgo = (minutes: number) =>
+            DateTime.formatIso(DateTime.subtract(now, { minutes }));
+          const hoursAhead = (hours: number) => DateTime.formatIso(DateTime.add(now, { hours }));
+          const daysAhead = (days: number) => DateTime.formatIso(DateTime.add(now, { days }));
+          const freshCheckedAt = minutesAgo(2);
+          const codexCheckedAt = minutesAgo(3);
+          const staleCheckedAt = minutesAgo(30);
+          const recentCheckedAt = minutesAgo(1);
+          const fiveHourResetAt = hoursAhead(3);
+          const weeklyResetAt = daysAhead(5);
+          const creditExpiresAt = daysAhead(17);
+          let refreshCalls = 0;
+          const claudeInstanceId = ProviderInstanceId.make("claudeAgent");
+          const staleInstanceId = ProviderInstanceId.make("antigravity");
+          const retainedInstanceId = ProviderInstanceId.make("opencode");
+          const disabledInstanceId = ProviderInstanceId.make("codex-disabled");
+          const projectDisabledInstanceId = ProviderInstanceId.make("codex-project-off");
+          const unsupportedInstanceId = ProviderInstanceId.make("pi");
+          const explicitUnsupportedInstanceId = ProviderInstanceId.make("cursor");
+          const needsAccessInstanceId = ProviderInstanceId.make("antigravity-locked");
+          const errorInstanceId = ProviderInstanceId.make("codex-error");
+          const unauthInstanceId = ProviderInstanceId.make("codex-unauth");
+
+          const providers: ReadonlyArray<ServerProvider> = [
+            {
+              ...providerSnapshot({
+                instanceId: claudeInstanceId,
+                driver: ProviderDriverKind.make("claudeAgent"),
+                model: "claude-sonnet-4-6",
+              }),
+              displayName: "Claude",
+              auth: {
+                status: "authenticated",
+                email: "billing-secret@example.com",
+                workspaceId: "ws-secret-123",
+              },
+              usageLimits: {
+                checkedAt: freshCheckedAt,
+                credentialFingerprint: "fp-secret-abc",
+                externalUsage: { label: "Billing", url: "https://example.com/private" },
+                resetCredits: {
+                  availableCount: 2,
+                  nextExpiresAt: creditExpiresAt,
+                  nextCreditId: "credit-id-secret-xyz",
+                },
+                windows: [
+                  {
+                    id: "five_hour",
+                    kind: "session",
+                    label: "Session",
+                    usedPercent: 25,
+                    resetsAt: fiveHourResetAt,
+                    windowDurationMins: 300,
+                  },
+                  {
+                    id: "seven_day",
+                    kind: "weekly",
+                    label: "Weekly",
+                    usedPercent: 60,
+                    resetsAt: weeklyResetAt,
+                    windowDurationMins: 10080,
+                    overageAllowed: true,
+                  },
+                ],
+              },
+            },
+            {
+              ...providerSnapshot({
+                instanceId: codexInstanceId,
+                driver: ProviderDriverKind.make("codex"),
+                model: "gpt-5.4",
+              }),
+              displayName: "Codex",
+              usageLimits: {
+                checkedAt: codexCheckedAt,
+                windows: [
+                  {
+                    id: "primary",
+                    kind: "session",
+                    label: "Session",
+                    usedPercent: 10,
+                    windowDurationMins: 300,
+                  },
+                  {
+                    id: "individual",
+                    kind: "monthly",
+                    label: "Monthly credit limit",
+                    usedPercent: 100,
+                  },
+                ],
+              },
+            },
+            {
+              ...providerSnapshot({
+                instanceId: staleInstanceId,
+                driver: ProviderDriverKind.make("antigravity"),
+                model: "gemini-3-flash",
+              }),
+              displayName: "Antigravity",
+              usageLimits: {
+                checkedAt: staleCheckedAt,
+                windows: [
+                  {
+                    id: "gemini-5h",
+                    kind: "session",
+                    label: "Session",
+                    usedPercent: 40,
+                    windowDurationMins: 300,
+                  },
+                ],
+              },
+            },
+            {
+              ...providerSnapshot({
+                instanceId: retainedInstanceId,
+                driver: ProviderDriverKind.make("opencode"),
+                model: "opencode/model",
+              }),
+              displayName: "OpenCode",
+              usageLimits: {
+                checkedAt: recentCheckedAt,
+                unavailable: {
+                  reason: "probeFailed",
+                  message: "Quota endpoint failed for user@secret.test\nat internal/probe.ts:42",
+                },
+                windows: [
+                  {
+                    id: "budget_1",
+                    kind: "other",
+                    label: "Model cap",
+                    modelIds: ["anthropic/claude-sonnet"],
+                    usedPercent: 80,
+                  },
+                ],
+              },
+            },
+            {
+              ...providerSnapshot({
+                instanceId: disabledInstanceId,
+                driver: ProviderDriverKind.make("codex"),
+                model: "gpt-5.4",
+                enabled: false,
+              }),
+              displayName: "Disabled Codex",
+              usageLimits: {
+                checkedAt: recentCheckedAt,
+                windows: [{ id: "primary", kind: "session", label: "Session", usedPercent: 50 }],
+              },
+            },
+            {
+              ...providerSnapshot({
+                instanceId: projectDisabledInstanceId,
+                driver: ProviderDriverKind.make("codex"),
+                model: "gpt-5.4",
+              }),
+              displayName: "Project Disabled Codex",
+            },
+            {
+              ...providerSnapshot({
+                instanceId: unsupportedInstanceId,
+                driver: ProviderDriverKind.make("pi"),
+                model: "pi-model",
+              }),
+              displayName: "Pi",
+            },
+            {
+              ...providerSnapshot({
+                instanceId: explicitUnsupportedInstanceId,
+                driver: ProviderDriverKind.make("cursor"),
+                model: "cursor-model",
+              }),
+              displayName: "Cursor",
+              usageLimits: {
+                checkedAt: recentCheckedAt,
+                windows: [],
+                unavailable: { reason: "unsupported" },
+              },
+            },
+            {
+              ...providerSnapshot({
+                instanceId: needsAccessInstanceId,
+                driver: ProviderDriverKind.make("antigravity"),
+                model: "gemini-3-flash",
+              }),
+              displayName: "Locked Antigravity",
+              usageLimits: {
+                checkedAt: recentCheckedAt,
+                windows: [],
+                needsUsageAccess: true,
+              },
+            },
+            {
+              ...providerSnapshot({
+                instanceId: errorInstanceId,
+                driver: ProviderDriverKind.make("codex"),
+                model: "gpt-5.4",
+              }),
+              displayName: "Broken Codex",
+              usageLimits: {
+                checkedAt: recentCheckedAt,
+                windows: [],
+                unavailable: {
+                  reason: "probeFailed",
+                  message: "Unauthorized: Bearer sk-secret-token-12345678\nat stack.ts:1:1",
+                },
+              },
+            },
+            {
+              ...providerSnapshot({
+                instanceId: unauthInstanceId,
+                driver: ProviderDriverKind.make("codex"),
+                model: "gpt-5.4",
+              }),
+              displayName: "Signed-out Codex",
+              auth: { status: "unauthenticated" },
+            },
+          ];
+
+          yield* Effect.gen(function* () {
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+            const result = yield* service.quotas(scope);
+            assert.strictEqual(result.generatedAt, nowIso);
+            assert.strictEqual(refreshCalls, 0);
+
+            const serialized = JSON.stringify(result);
+            for (const secret of [
+              "billing-secret@example.com",
+              "user@secret.test",
+              "ws-secret-123",
+              "fp-secret-abc",
+              "credit-id-secret-xyz",
+              "sk-secret-token-12345678",
+              "example.com/private",
+              "internal/probe.ts",
+              "stack.ts",
+              "credentialFingerprint",
+              "nextCreditId",
+            ]) {
+              assert.notInclude(serialized, secret);
+            }
+
+            const byId = new Map(
+              result.providers.map((entry) => [entry.providerInstanceId, entry]),
+            );
+
+            assert.deepEqual(byId.get(claudeInstanceId), {
+              providerInstanceId: claudeInstanceId,
+              driverKind: ProviderDriverKind.make("claudeAgent"),
+              displayName: "Claude",
+              enabled: true,
+              canRunChildTask: true,
+              quotaStatus: "ok",
+              lastUpdatedAt: freshCheckedAt,
+              windows: [
+                {
+                  id: "five_hour",
+                  label: "Session",
+                  windowType: "5h",
+                  usedPercent: 25,
+                  remainingPercent: 75,
+                  resetAt: fiveHourResetAt,
+                },
+                {
+                  id: "seven_day",
+                  label: "Weekly",
+                  windowType: "weekly",
+                  usedPercent: 60,
+                  remainingPercent: 40,
+                  resetAt: weeklyResetAt,
+                  overageAllowed: true,
+                },
+              ],
+              resetCredits: {
+                availableCount: 2,
+                nextExpiresAt: creditExpiresAt,
+              },
+            });
+
+            // Codex hides `individual` credits when plan windows (`primary`/`secondary`) exist.
+            assert.deepEqual(
+              byId.get(codexInstanceId)?.windows.map((window) => window.id),
+              ["primary"],
+            );
+            assert.strictEqual(byId.get(codexInstanceId)?.quotaStatus, "ok");
+
+            assert.strictEqual(byId.get(staleInstanceId)?.quotaStatus, "stale");
+            assert.include(byId.get(staleInstanceId)?.note ?? "", "older");
+
+            assert.strictEqual(byId.get(retainedInstanceId)?.quotaStatus, "stale");
+            assert.deepEqual(byId.get(retainedInstanceId)?.windows, [
+              {
+                id: "budget_1",
+                label: "Model cap",
+                windowType: "model",
+                usedPercent: 80,
+                remainingPercent: 20,
+                modelScope: ["anthropic/claude-sonnet"],
+              },
+            ]);
+            assert.include(byId.get(retainedInstanceId)?.note ?? "", "[redacted]");
+
+            assert.strictEqual(byId.get(disabledInstanceId)?.enabled, false);
+            assert.strictEqual(byId.get(disabledInstanceId)?.canRunChildTask, false);
+            assert.strictEqual(byId.get(disabledInstanceId)?.quotaStatus, "unavailable");
+            assert.deepEqual(byId.get(disabledInstanceId)?.windows, []);
+
+            assert.strictEqual(byId.get(projectDisabledInstanceId)?.enabled, false);
+            assert.strictEqual(byId.get(projectDisabledInstanceId)?.canRunChildTask, false);
+            assert.strictEqual(byId.get(projectDisabledInstanceId)?.quotaStatus, "unavailable");
+
+            assert.strictEqual(byId.get(unsupportedInstanceId)?.quotaStatus, "unsupported");
+            assert.strictEqual(byId.get(unsupportedInstanceId)?.lastUpdatedAt, null);
+
+            assert.strictEqual(byId.get(explicitUnsupportedInstanceId)?.quotaStatus, "unsupported");
+            assert.strictEqual(byId.get(needsAccessInstanceId)?.quotaStatus, "unavailable");
+            assert.strictEqual(byId.get(errorInstanceId)?.quotaStatus, "error");
+            assert.include(byId.get(errorInstanceId)?.note ?? "", "Bearer [redacted]");
+            assert.strictEqual(byId.get(unauthInstanceId)?.quotaStatus, "unavailable");
+
+            const filtered = yield* service.quotas(scope, {
+              providerInstanceId: claudeInstanceId,
+            });
+            assert.deepEqual(
+              filtered.providers.map((entry) => entry.providerInstanceId),
+              [claudeInstanceId],
+            );
+
+            const missing = yield* service.quotas(scope, {
+              providerInstanceId: ProviderInstanceId.make("does-not-exist"),
+            });
+            assert.deepEqual(missing.providers, []);
+            assert.strictEqual(refreshCalls, 0);
+          }).pipe(
+            Effect.provide(
+              layerOrchestratorMcp({
+                settings: {
+                  providerInstances: {
+                    [staleInstanceId]: {
+                      driver: ProviderDriverKind.make("antigravity"),
+                      enabled: true,
+                    },
+                    [retainedInstanceId]: {
+                      driver: ProviderDriverKind.make("opencode"),
+                      enabled: true,
+                    },
+                    [projectDisabledInstanceId]: {
+                      driver: ProviderDriverKind.make("codex"),
+                      enabled: true,
+                    },
+                    [unsupportedInstanceId]: {
+                      driver: ProviderDriverKind.make("pi"),
+                      enabled: true,
+                    },
+                    [explicitUnsupportedInstanceId]: {
+                      driver: ProviderDriverKind.make("cursor"),
+                      enabled: true,
+                    },
+                    [needsAccessInstanceId]: {
+                      driver: ProviderDriverKind.make("antigravity"),
+                      enabled: true,
+                    },
+                    [errorInstanceId]: {
+                      driver: ProviderDriverKind.make("codex"),
+                      enabled: true,
+                    },
+                    [unauthInstanceId]: {
+                      driver: ProviderDriverKind.make("codex"),
+                      enabled: true,
+                    },
+                  },
+                  projectSettingsOverrides: {
+                    [projectId]: {
+                      providerInstances: { [projectDisabledInstanceId]: { enabled: false } },
+                    },
+                  },
+                },
+                wrapProviderRegistry: (real) =>
+                  ProviderRegistry.ProviderRegistry.of({
+                    ...real,
+                    getProviders: Effect.succeed(providers),
+                    refresh: () =>
+                      Effect.sync(() => {
+                        refreshCalls += 1;
+                        return providers;
+                      }),
+                    refreshInstance: () =>
+                      Effect.sync(() => {
+                        refreshCalls += 1;
+                        return providers;
+                      }),
+                    refreshUsageLimits: () =>
+                      Effect.sync(() => {
+                        refreshCalls += 1;
+                      }),
+                  }),
+                adapterInstanceIds: providers.map((provider) => provider.instanceId),
+                wrapThreads: (real) =>
+                  ThreadManagementService.ThreadManagementService.of({
+                    ...real,
+                    getThreadRecords: () => Effect.succeed(parentProjection([])),
+                  }),
+              }),
+            ),
+          );
+        }),
+    );
+
+    it.effect("stays deferred and matches tool_search quota discovery keywords", () =>
+      Effect.gen(function* () {
+        const quotasTool = OrchestratorToolkit.tools.orchestrator_quotas;
+        const exposure = McpToolExposure.make(
+          () => [
+            {
+              name: quotasTool.name,
+              description: quotasTool.description ?? "",
+              inputSchema: { type: "object" },
+            },
+          ],
+          () => Effect.void,
+        );
+        assert.isFalse(exposure.isListed("session", "orchestrator_quotas"));
+        assert.isFalse(exposure.isListed("session", "orchestrator_quotas", "deferred-proxy"));
+        for (const query of ["quota", "usage", "limit", "remaining", "rate", "credits"]) {
+          const found = yield* exposure.search("session", query, { mode: "deferred-proxy" });
+          assert.deepEqual(
+            found.tools.map((tool) => tool.name),
+            ["orchestrator_quotas"],
+            `expected tool_search('${query}') to match orchestrator_quotas`,
+          );
+        }
+      }),
+    );
+  });
 
   describe("listed models", () => {
     const opencodeInstanceId = ProviderInstanceId.make("opencode");

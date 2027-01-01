@@ -33,6 +33,11 @@ import {
   orchestratorMcpThreadReadOnly,
   type OrchestratorMcpCapabilitiesInput,
   type OrchestratorMcpCapabilitiesResult,
+  type OrchestratorMcpProviderQuota,
+  type OrchestratorMcpQuotasInput,
+  type OrchestratorMcpQuotasResult,
+  type OrchestratorMcpQuotaWindow,
+  type OrchestratorMcpQuotaWindowType,
   type OrchestratorMcpModelOption,
   type OrchestratorMcpCreateThreadsInput,
   type OrchestratorMcpCreateThreadsResult,
@@ -85,6 +90,7 @@ import {
   scheduledTaskThreadMode,
 } from "@t3tools/contracts/scheduledTask";
 import { SECRET_REQUEST_UNSAVED_NOTE } from "@t3tools/contracts/secretRequest";
+import type { ServerProviderUsageWindow } from "@t3tools/contracts/providerUsageLimits";
 import {
   isProviderAvailable,
   type ServerProvider,
@@ -111,7 +117,13 @@ import { resolveModelFavoriteSlug } from "@t3tools/shared/serverSettings";
 import { formatThreadLink } from "@t3tools/shared/threadLinks";
 import { threadPullRequestUpdatedAtMs } from "@t3tools/shared/threadPullRequests";
 import { fileChangeOperation } from "@t3tools/shared/toolActivity";
-import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
+import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
+import {
+  planUsageWindows,
+  remainingPercent as usageWindowRemainingPercent,
+  resolveNewThreadModelSelection,
+  sortUsageWindows,
+} from "@t3tools/shared/usageLimits";
 import {
   normalizeThreadPullRequestKey,
   visibleThreadPullRequests,
@@ -253,6 +265,10 @@ export interface OrchestratorMcpServiceShape {
     scope: McpInvocationScope,
     input?: OrchestratorMcpCapabilitiesInput,
   ) => Effect.Effect<OrchestratorMcpCapabilitiesResult, OrchestratorMcpFailure>;
+  readonly quotas: (
+    scope: McpInvocationScope,
+    input?: OrchestratorMcpQuotasInput,
+  ) => Effect.Effect<OrchestratorMcpQuotasResult, OrchestratorMcpFailure>;
   readonly delegateTask: (
     scope: McpInvocationScope,
     input: OrchestratorMcpDelegateTaskInput,
@@ -609,6 +625,243 @@ function providerConstraints(
     constraints.push("Provider is not authenticated.");
   }
   return constraints;
+}
+
+const QUOTA_NOTE_MAX_CHARS = 240;
+
+function sanitizeQuotaNote(message: string | undefined): string | undefined {
+  if (message === undefined) return undefined;
+  const firstLine = message
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find((line) => line.length > 0 && !line.startsWith("at "));
+  if (firstLine === undefined) return undefined;
+  const redacted = firstLine
+    .replace(/\bBearer\s+\S+/gi, "Bearer [redacted]")
+    .replace(/\b(?:sk|pk|ghp|gho|glpat|xox[baprs])-[A-Za-z0-9_-]{8,}\b/g, "[redacted]")
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "[redacted]")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (redacted.length === 0) return undefined;
+  return redacted.length > QUOTA_NOTE_MAX_CHARS
+    ? `${redacted.slice(0, QUOTA_NOTE_MAX_CHARS - 1)}…`
+    : redacted;
+}
+
+function quotaWindowType(window: ServerProviderUsageWindow): OrchestratorMcpQuotaWindowType {
+  if (
+    window.kind === "session" &&
+    (window.windowDurationMins === 5 * 60 || window.id === "five_hour" || window.id.endsWith("-5h"))
+  ) {
+    return "5h";
+  }
+  if (window.windowDurationMins === 24 * 60) {
+    return "daily";
+  }
+  if (window.kind === "weekly") {
+    return "weekly";
+  }
+  if (window.kind === "monthly") {
+    return "monthly";
+  }
+  if (window.kind === "session") {
+    return "session";
+  }
+  if (
+    (window.modelIds !== undefined && window.modelIds.length > 0) ||
+    (window.providerIds !== undefined && window.providerIds.length > 0)
+  ) {
+    return "model";
+  }
+  return "other";
+}
+
+function quotaWindowSnapshot(window: ServerProviderUsageWindow): OrchestratorMcpQuotaWindow {
+  const usedPercent = Number.isFinite(window.usedPercent)
+    ? Math.max(0, Math.min(100, window.usedPercent))
+    : 0;
+  const modelScope =
+    window.modelIds !== undefined && window.modelIds.length > 0
+      ? [...window.modelIds]
+      : window.providerIds !== undefined && window.providerIds.length > 0
+        ? [...window.providerIds]
+        : undefined;
+  return {
+    id: window.id,
+    label: window.label,
+    windowType: quotaWindowType(window),
+    usedPercent,
+    remainingPercent: usageWindowRemainingPercent(window),
+    ...(window.resetsAt === undefined ? {} : { resetAt: window.resetsAt }),
+    ...(modelScope === undefined ? {} : { modelScope }),
+    ...(window.overageAllowed === true ? { overageAllowed: true as const } : {}),
+  };
+}
+
+function providerQuotaSnapshot(input: {
+  readonly provider: ServerProvider;
+  readonly enabledForCaller: boolean;
+  readonly orchestrationCapable: boolean;
+  readonly nowMs: number;
+  readonly staleAfterMs: number;
+}): OrchestratorMcpProviderQuota {
+  const { provider, enabledForCaller, orchestrationCapable, nowMs, staleAfterMs } = input;
+  const effectiveEnabled = provider.enabled && enabledForCaller;
+  const constraints = providerConstraints(
+    effectiveEnabled ? provider : { ...provider, enabled: false },
+    orchestrationCapable,
+  );
+  const base = {
+    providerInstanceId: provider.instanceId,
+    driverKind: provider.driver,
+    displayName: provider.displayName ?? null,
+    enabled: effectiveEnabled,
+    canRunChildTask: constraints.length === 0,
+  };
+  if (!effectiveEnabled) {
+    return {
+      ...base,
+      quotaStatus: "unavailable",
+      lastUpdatedAt: null,
+      windows: [],
+      note: !provider.enabled
+        ? "Provider instance is disabled."
+        : "Provider instance is disabled for this project.",
+    };
+  }
+  const limits = provider.usageLimits;
+  if (limits === undefined) {
+    if (!isProviderAvailable(provider)) {
+      return {
+        ...base,
+        quotaStatus: "unavailable",
+        lastUpdatedAt: null,
+        windows: [],
+        note: sanitizeQuotaNote(provider.unavailableReason) ?? "Provider driver is unavailable.",
+      };
+    }
+    if (!provider.installed) {
+      return {
+        ...base,
+        quotaStatus: "unavailable",
+        lastUpdatedAt: null,
+        windows: [],
+        note: "Provider executable is not installed.",
+      };
+    }
+    if (provider.status === "error" || provider.status === "disabled") {
+      return {
+        ...base,
+        quotaStatus: "unavailable",
+        lastUpdatedAt: null,
+        windows: [],
+        note: sanitizeQuotaNote(provider.message) ?? `Provider status is ${provider.status}.`,
+      };
+    }
+    if (provider.auth.status === "unauthenticated") {
+      return {
+        ...base,
+        quotaStatus: "unavailable",
+        lastUpdatedAt: null,
+        windows: [],
+        note: "Provider is not authenticated.",
+      };
+    }
+    return {
+      ...base,
+      quotaStatus: "unsupported",
+      lastUpdatedAt: null,
+      windows: [],
+      note: "Provider does not report quota windows.",
+    };
+  }
+
+  const lastUpdatedAt = limits.checkedAt;
+  const checkedAtMs = Date.parse(limits.checkedAt);
+  const isStale = !Number.isFinite(checkedAtMs) || nowMs - checkedAtMs > staleAfterMs;
+  const resetCredits =
+    limits.resetCredits === undefined
+      ? undefined
+      : {
+          availableCount: limits.resetCredits.availableCount,
+          ...(limits.resetCredits.nextExpiresAt === undefined
+            ? {}
+            : { nextExpiresAt: limits.resetCredits.nextExpiresAt }),
+        };
+
+  if (limits.needsUsageAccess) {
+    return {
+      ...base,
+      quotaStatus: "unavailable",
+      lastUpdatedAt,
+      windows: [],
+      note: "Usage access is required before reading this provider's limits.",
+    };
+  }
+  if (limits.unavailable?.reason === "unsupported") {
+    return {
+      ...base,
+      quotaStatus: "unsupported",
+      lastUpdatedAt,
+      windows: [],
+      note:
+        sanitizeQuotaNote(limits.unavailable.message) ?? "This account has no subscription limits.",
+    };
+  }
+
+  const windows = sortUsageWindows(
+    provider.driver,
+    planUsageWindows(provider.driver, limits.windows),
+  ).map(quotaWindowSnapshot);
+
+  if (windows.length === 0) {
+    if (limits.unavailable?.reason === "probeFailed") {
+      return {
+        ...base,
+        quotaStatus: "error",
+        lastUpdatedAt,
+        windows: [],
+        note: sanitizeQuotaNote(limits.unavailable.message) ?? "Could not read quota limits.",
+      };
+    }
+    return {
+      ...base,
+      quotaStatus: "unavailable",
+      lastUpdatedAt,
+      windows: [],
+      note: limits.zeroSpendCap ? "Monthly spend cap is $0." : "No quota windows reported.",
+    };
+  }
+
+  if (limits.unavailable?.reason === "probeFailed") {
+    return {
+      ...base,
+      quotaStatus: "stale",
+      lastUpdatedAt,
+      windows,
+      ...(resetCredits === undefined ? {} : { resetCredits }),
+      note:
+        sanitizeQuotaNote(limits.unavailable.message) ??
+        "Last probe failed; showing retained cached windows.",
+    };
+  }
+  if (isStale) {
+    return {
+      ...base,
+      quotaStatus: "stale",
+      lastUpdatedAt,
+      windows,
+      ...(resetCredits === undefined ? {} : { resetCredits }),
+      note: "Cached quota data is older than the refresh threshold.",
+    };
+  }
+  return {
+    ...base,
+    quotaStatus: "ok",
+    lastUpdatedAt,
+    windows,
+    ...(resetCredits === undefined ? {} : { resetCredits }),
+  };
 }
 
 /** Older persisted selections or providers without descriptors can still hold options a model does not declare. */
@@ -3684,6 +3937,42 @@ const make = Effect.gen(function* () {
           scheduledTasks: true,
           maxBatchThreads: 20,
         },
+      };
+    }),
+    quotas: Effect.fn("OrchestratorMcpService.quotas")(function* (scope, input = {}) {
+      const { parent } = yield* loadCaller(scope, []);
+      const orchestrationCapableInstanceIds = yield* loadOrchestrationCapableInstanceIds();
+      const settings = yield* serverSettings.getSettings.pipe(
+        Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+      );
+      const cachedProviders = yield* loadProviders;
+      const now = yield* DateTime.now;
+      const nowMs = DateTime.toEpochMillis(now);
+      const refreshIntervalMs = Duration.toMillis(
+        resolveServerBackgroundActivitySettings(settings).providerHealthRefreshInterval,
+      );
+      const staleAfterMs = Math.max(refreshIntervalMs * 3, Duration.toMillis(Duration.minutes(1)));
+      const filteredProviders =
+        input.providerInstanceId === undefined
+          ? cachedProviders
+          : cachedProviders.filter((provider) => provider.instanceId === input.providerInstanceId);
+      return {
+        generatedAt: DateTime.formatIso(now),
+        providers: filteredProviders.map((provider) =>
+          providerQuotaSnapshot({
+            provider,
+            enabledForCaller:
+              parent === undefined ||
+              resolveProjectProviderInstanceEnabled(
+                settings,
+                parent.thread.projectId,
+                provider.instanceId,
+              ),
+            orchestrationCapable: orchestrationCapableInstanceIds.has(provider.instanceId),
+            nowMs,
+            staleAfterMs,
+          }),
+        ),
       };
     }),
     delegateTask: Effect.fn("OrchestratorMcpService.delegateTask")(function* (callerScope, input) {

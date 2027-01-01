@@ -585,6 +585,16 @@
       { "few": ["Próbowano sprawdzić możliwości orkiestracji ", ["count"], " razy"], "many": ["Próbowano sprawdzić możliwości orkiestracji ", ["count"], " razy"], "one": ["Próbowano sprawdzić możliwości orkiestracji ", ["count"], " raz"], "other": ["Próbowano sprawdzić możliwości orkiestracji ", ["count"], " razy"] }
     ]
   ],
+  "beca5d2e4fde8d43": [
+    ["count", "plural", { "one": ["Sprawdzono limity użycia dostawców ", ["count"], " raz"], "few": ["Sprawdzono limity użycia dostawców ", ["count"], " razy"], "many": ["Sprawdzono limity użycia dostawców ", ["count"], " razy"], "other": ["Sprawdzono limity użycia dostawców ", ["count"], " raza"] }]
+  ],
+  "d0e6682feb4c01ae": [
+    [
+      "count",
+      "plural",
+      { "one": ["Próbowano sprawdzić limity użycia dostawców ", ["count"], " raz"], "few": ["Próbowano sprawdzić limity użycia dostawców ", ["count"], " razy"], "many": ["Próbowano sprawdzić limity użycia dostawców ", ["count"], " razy"], "other": ["Próbowano sprawdzić limity użycia dostawców ", ["count"], " raza"] }
+    ]
+  ],
   "53f35f1717b3e5fa": [["count", "plural", { "few": ["Odczytano ", ["count"], " wątki"], "many": ["Odczytano ", ["count"], " wątków"], "one": ["Odczytano ", ["count"], " wątek"], "other": ["Odczytano ", ["count"], " wątków"] }]],
   "ad6fe1d968fa5d25": [["count", "plural", { "few": ["Próbowano odczytać ", ["count"], " wątki"], "many": ["Próbowano odczytać ", ["count"], " wątków"], "one": ["Próbowano odczytać ", ["count"], " wątek"], "other": ["Próbowano odczytać ", ["count"], " wątków"] }]],
   "5266106ddeaa19ff": [["count", "plural", { "few": ["Odczytano wątki ", ["count"], " razy"], "many": ["Odczytano wątki ", ["count"], " razy"], "one": ["Odczytano wątki ", ["count"], " raz"], "other": ["Odczytano wątki ", ["count"], " razy"] }]],
@@ -1853,6 +1863,20 @@
       }
     ]
   ],
+  "22d6b26544f8e06c": [
+    [
+      "status",
+      "select",
+      {
+        "completed": "Pobrano limity użycia dostawców",
+        "declined": "Odmówiono pobrania limitów użycia dostawców",
+        "failed": "Nie udało się pobrać limitów użycia dostawców",
+        "inProgress": "Pobieranie limitów użycia dostawców",
+        "other": "Pobieranie limitów użycia dostawców",
+        "stopped": "Zatrzymano pobieranie limitów użycia dostawców"
+      }
+    ]
+  ],
   "7c5a779c141d3cb2": [
     [
       "status",
@@ -2807,6 +2831,7 @@
   "05c2fd21900a554a": "Odwiąż zgłoszenie",
   "659c3e2a86becef7": "Sprawdź powiązane zgłoszenia",
   "355f11d151598dc4": "Pobierz możliwości orkiestracji",
+  "7a92e6c6bee37b42": "Pobierz limity użycia dostawców",
   "11cedd35683a1ec6": "Oddeleguj zadanie podrzędne",
   "0c5899baa4bdea45": "Pobierz stan zadania oddelegowanego",
   "0d9ec0d04adbe50c": "Anuluj zadanie oddelegowane",

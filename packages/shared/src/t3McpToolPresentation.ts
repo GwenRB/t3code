@@ -7,6 +7,7 @@ export interface T3McpToolPresentation {
 
 export type T3McpToolSummaryAction =
   | "capabilities"
+  | "quotas"
   | "delegate"
   | "task-status"
   | "task-cancel"
@@ -230,6 +231,7 @@ const T3_MCP_TOOL_DEFINITIONS = {
     ["Get", "Getting", "Got", "orchestration capabilities"],
     "capabilities",
   ),
+  orchestrator_quotas: tool(["Get", "Getting", "Got", "provider usage quotas"], "quotas"),
   delegate_task: tool(["Delegate", "Delegating", "Delegated", "a child task"], "delegate"),
   task_status: tool(["Get", "Getting", "Got", "delegated task status"], "task-status"),
   task_cancel: tool(

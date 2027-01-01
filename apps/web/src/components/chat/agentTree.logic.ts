@@ -78,7 +78,7 @@ export function isAgentFinished(agent: {
   return agent.status === "completed" || (agent.status === "idle" && agent.completedAt !== null);
 }
 
-export type SettledGroup = "finished" | "failed";
+export type SettledGroup = "finished" | "failed" | "stopped";
 
 /** The toggle a settled agent waits behind; null keeps its card in the tree. */
 export function settledGroup(agent: {
@@ -86,6 +86,7 @@ export function settledGroup(agent: {
   readonly completedAt: unknown;
 }): SettledGroup | null {
   if (agent.status === "failed") return "failed";
+  if (agent.status === "cancelled" || agent.status === "interrupted") return "stopped";
   return isAgentFinished(agent) ? "finished" : null;
 }
 
@@ -105,7 +106,7 @@ export function isThreadWaiting(
 }
 
 /**
- * Threads whose card stays out of "Finished" and "Failed": the viewed one, running or waiting ones, and
+ * Threads whose card stays out of "Finished", "Failed" and "Stopped": the viewed one, running or waiting ones, and
  * every ancestor of those, so the tree never tucks them away with a settled parent.
  */
 export function selectAgentTreeKept(

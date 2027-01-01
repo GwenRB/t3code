@@ -1886,6 +1886,29 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "quotas": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Checked provider usage quotas ${{ count }} time`,
+                other: part`Checked provider usage quotas ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to check provider usage quotas ${{ count }} time`,
+                other: part`Tried to check provider usage quotas ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "thread-read": {
       if (threadIds.every((value) => value !== undefined)) {
         const count = new Set(threadIds).size;

@@ -462,6 +462,23 @@ const T3_TOOL_SENTENCES: ReadonlyMap<string, T3ToolSentence> = new Map<string, T
     },
   ],
   [
+    "Get\nGetting\nGot\nprovider usage quotas",
+    {
+      detail: ({ status }: { status: string }) =>
+        msg`${select(
+          { status },
+          {
+            inProgress: "Getting provider usage quotas",
+            completed: "Got provider usage quotas",
+            failed: "Failed to get provider usage quotas",
+            declined: "Declined to get provider usage quotas",
+            stopped: "Stopped getting provider usage quotas",
+            other: "Getting provider usage quotas",
+          },
+        )}`,
+    },
+  ],
+  [
     "Delegate\nDelegating\nDelegated\na child task",
     {
       detail: ({ status }: { status: string }) =>

@@ -82,6 +82,8 @@ it("counts completed and settled resumable agents as finished", () => {
   expect(isAgentFinished({ status: "idle", completedAt: null })).toBe(false);
   expect(isAgentFinished({ status: "failed", completedAt: "2026-01-01" })).toBe(false);
   expect(settledGroup({ status: "failed", completedAt: null })).toBe("failed");
+  expect(settledGroup({ status: "cancelled", completedAt: null })).toBe("stopped");
+  expect(settledGroup({ status: "interrupted", completedAt: null })).toBe("stopped");
   expect(settledGroup({ status: "completed", completedAt: null })).toBe("finished");
   expect(settledGroup({ status: "running", completedAt: null })).toBe(null);
 });

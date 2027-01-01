@@ -6,6 +6,8 @@ import {
 import {
   OrchestratorMcpCapabilitiesInput,
   OrchestratorMcpCapabilitiesResult,
+  OrchestratorMcpQuotasInput,
+  OrchestratorMcpQuotasResult,
   OrchestratorMcpEnvironmentLinkInput,
   OrchestratorMcpEnvironmentLinkResult,
   OrchestratorMcpEnvironmentLinksResult,
@@ -93,6 +95,20 @@ const OrchestratorCapabilitiesTool = Tool.make("orchestrator_capabilities", {
   dependencies,
 })
   .annotate(Tool.Title, "Get orchestration capabilities")
+  .annotate(Tool.Readonly, true)
+  .annotate(Tool.Destructive, false)
+  .annotate(Tool.Idempotent, true);
+
+const OrchestratorQuotasTool = Tool.make("orchestrator_quotas", {
+  description:
+    "Read cached provider usage limits, remaining quotas, rate windows, and reset credits without probing providers. Check once before choosing between quota-limited providers; treat stale, unavailable, or unsupported conservatively.",
+  parameters: OrchestratorMcpQuotasInput,
+  success: OrchestratorMcpQuotasResult,
+  failure: OrchestratorMcpFailure,
+  failureMode: "return",
+  dependencies,
+})
+  .annotate(Tool.Title, "Get provider usage quotas")
   .annotate(Tool.Readonly, true)
   .annotate(Tool.Destructive, false)
   .annotate(Tool.Idempotent, true);
@@ -404,6 +420,7 @@ const EnvironmentUnlinkTool = Tool.make("t3_environment_unlink", {
 
 export const OrchestratorToolkit = Toolkit.make(
   OrchestratorCapabilitiesTool,
+  OrchestratorQuotasTool,
   DelegateTaskTool,
   TaskStatusTool,
   TaskCancelTool,

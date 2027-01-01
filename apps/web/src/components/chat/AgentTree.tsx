@@ -188,6 +188,7 @@ function AgentBranches<T>(props: {
   const groups = [
     ["finished", gt`Finished`],
     ["failed", gt`Failed`],
+    ["stopped", gt`Stopped`],
   ] as const;
   return (
     <Branches>

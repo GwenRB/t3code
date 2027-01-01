@@ -1050,6 +1050,76 @@ export const OrchestratorMcpCapabilitiesResult = Schema.Struct({
 });
 export type OrchestratorMcpCapabilitiesResult = typeof OrchestratorMcpCapabilitiesResult.Type;
 
+// `refresh` is intentionally omitted: ProviderRegistry.refreshUsageLimits only coalesces
+// un-targeted automatic refreshes and has no per-provider rate-limit/cooldown guard.
+export const OrchestratorMcpQuotasInput = Schema.Struct({
+  environmentId: OrchestratorMcpEnvironmentTarget,
+  providerInstanceId: Schema.optional(
+    ProviderInstanceId.annotate({
+      description: "Filter to a single provider instance id.",
+    }),
+  ),
+});
+export type OrchestratorMcpQuotasInput = typeof OrchestratorMcpQuotasInput.Type;
+
+export const OrchestratorMcpQuotaStatus = Schema.Literals([
+  "ok",
+  "stale",
+  "unavailable",
+  "unsupported",
+  "error",
+]);
+export type OrchestratorMcpQuotaStatus = typeof OrchestratorMcpQuotaStatus.Type;
+
+export const OrchestratorMcpQuotaWindowType = Schema.Literals([
+  "5h",
+  "daily",
+  "weekly",
+  "monthly",
+  "session",
+  "model",
+  "other",
+]);
+export type OrchestratorMcpQuotaWindowType = typeof OrchestratorMcpQuotaWindowType.Type;
+
+export const OrchestratorMcpQuotaWindow = Schema.Struct({
+  id: Schema.String,
+  label: Schema.String,
+  windowType: OrchestratorMcpQuotaWindowType,
+  usedPercent: Schema.Number,
+  remainingPercent: Schema.Number,
+  resetAt: Schema.optional(IsoDateTime),
+  modelScope: Schema.optional(Schema.Array(Schema.String)),
+  overageAllowed: Schema.optional(Schema.Literal(true)),
+});
+export type OrchestratorMcpQuotaWindow = typeof OrchestratorMcpQuotaWindow.Type;
+
+export const OrchestratorMcpQuotaResetCredits = Schema.Struct({
+  availableCount: NonNegativeInt,
+  nextExpiresAt: Schema.optional(IsoDateTime),
+});
+export type OrchestratorMcpQuotaResetCredits = typeof OrchestratorMcpQuotaResetCredits.Type;
+
+export const OrchestratorMcpProviderQuota = Schema.Struct({
+  providerInstanceId: ProviderInstanceId,
+  driverKind: ProviderDriverKind,
+  displayName: Schema.NullOr(Schema.String),
+  enabled: Schema.Boolean,
+  canRunChildTask: Schema.Boolean,
+  quotaStatus: OrchestratorMcpQuotaStatus,
+  lastUpdatedAt: Schema.NullOr(IsoDateTime),
+  windows: Schema.Array(OrchestratorMcpQuotaWindow),
+  resetCredits: Schema.optional(OrchestratorMcpQuotaResetCredits),
+  note: Schema.optional(Schema.String),
+});
+export type OrchestratorMcpProviderQuota = typeof OrchestratorMcpProviderQuota.Type;
+
+export const OrchestratorMcpQuotasResult = Schema.Struct({
+  generatedAt: IsoDateTime,
+  providers: Schema.Array(OrchestratorMcpProviderQuota),
+});
+export type OrchestratorMcpQuotasResult = typeof OrchestratorMcpQuotasResult.Type;
+
 export const OrchestratorMcpScheduleTaskInput = Schema.Struct({
   environmentId: OrchestratorMcpEnvironmentTarget,
   projectId: OrchestratorMcpProjectTarget,
